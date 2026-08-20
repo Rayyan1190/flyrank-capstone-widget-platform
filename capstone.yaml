@@ -1,0 +1,6 @@
+# Evaluator manifest, filled in fully once run and test commands exist.
+run: docker compose up
+seed: ""
+test: ""
+base_url: http://localhost:8000
+endpoints: []
