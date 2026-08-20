@@ -17,10 +17,12 @@ Python + FastAPI, PostgreSQL via Docker, SQLAlchemy + Alembic migrations, JWT au
 ### tenants
 | field | type | notes |
 |---|---|---|
-| id | UUID, PK | |
-| email | string, unique | |
-| password_hash | string | |
+| id | UUID, PK | this same value is the tenant_id every other table references |
+| email | string, unique | login identifier |
+| password_hash | string | bcrypt hash, never the raw password |
 | created_at | timestamp | |
+
+One tenant maps to exactly one login for this capstone's scope, so tenant and user identity are the same row. No separate users table.
 
 ### widgets
 | field | type | notes |
@@ -49,6 +51,11 @@ Python + FastAPI, PostgreSQL via Docker, SQLAlchemy + Alembic migrations, JWT au
 | status | enum: valid, spam | |
 | created_at | timestamp | composite index with widget_id |
 
+## Indexes
+
+- `widgets.tenant_id` — every owner query and every submission write filters by this column, it is the tenant isolation boundary.
+- `submissions (widget_id, created_at)` composite — backs the dashboard's per-widget-over-time queries, which always filter on this exact pair.
+
 ## Layered architecture
 
 ```
@@ -60,7 +67,7 @@ A router never queries the database directly. A repository never contains busine
 
 ## API contracts
 
-### Owner API (authenticated, JWT Bearer)
+### Owner API — auth + widgets CRUD (authenticated, JWT Bearer)
 - `POST /auth/signup`
 - `POST /auth/login`
 - `POST /widgets`
@@ -68,6 +75,8 @@ A router never queries the database directly. A repository never contains busine
 - `GET /widgets/:id`
 - `PATCH /widgets/:id`
 - `DELETE /widgets/:id`
+
+### Dashboard (authenticated, JWT Bearer)
 - `GET /dashboard/submissions`
 - `GET /dashboard/stats`
 
