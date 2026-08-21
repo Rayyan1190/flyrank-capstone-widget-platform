@@ -39,5 +39,17 @@ services:
       - "8025:8025"
       - "1025:1025"
 
+  # Stands in for a real customer's website, on a genuinely different
+  # origin than the api, this port is exactly what CORS_ALLOWED_ORIGINS
+  # already expects in .env.
+  customer-site:
+    image: python:3.12-slim
+    working_dir: /site
+    volumes:
+      - ./customer-site-test:/site:ro
+    ports:
+      - "5500:5500"
+    command: python -m http.server 5500
+
 volumes:
   postgres_data:
