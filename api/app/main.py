@@ -6,7 +6,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.config import settings
 from app.core.rate_limiter import limiter
-from app.routers import auth_router, widgets_router, submissions_router
+from app.routers import auth_router, widgets_router, submissions_router, delivery_router
 
 app = FastAPI(title="Embeddable Widget & Lead Capture Platform")
 
@@ -51,6 +51,7 @@ async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded):
 public_app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
 public_app.include_router(submissions_router.router)
+public_app.include_router(delivery_router.router)
 
 # Mounted last, and matched last, since Starlette checks routes in the
 # order they were registered, everything above this line must already

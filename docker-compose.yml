@@ -11,6 +11,9 @@ services:
       - mailpit
     volumes:
       - ./api:/app
+      # Read only, the widget script is a build artifact the api only
+      # ever serves, it should never be able to write into it.
+      - ./widget-client:/widget-client:ro
 
   postgres:
     image: postgres:16-alpine
