@@ -1,0 +1,26 @@
+import uuid
+
+from pydantic import BaseModel, EmailStr, Field
+
+
+class SignupFormData(BaseModel):
+    # max_length here is what turns an oversized single field into a
+    # clean validation error instead of an unbounded string hitting the database.
+    name: str = Field(min_length=1, max_length=255)
+    email: EmailStr
+
+
+class CtaPopoverFormData(BaseModel):
+    email: EmailStr
+
+
+class SubmissionRequest(BaseModel):
+    widget_id: uuid.UUID
+    # Kept as a raw dict here, the actual shape is only known once the
+    # widget's type is looked up, so it is validated a second time in
+    # the service layer against the type specific schema above.
+    form_data: dict
+    # A field the rendered widget hides from human eyes with CSS, a
+    # bot that blindly fills every input ends up filling this one too.
+    # Kept outside form_data on purpose, it is not real submission data.
+    honeypot: str = Field(default="", max_length=255)
