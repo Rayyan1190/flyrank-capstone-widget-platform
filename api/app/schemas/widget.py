@@ -39,3 +39,19 @@ class WidgetResponse(BaseModel):
     display_options: dict | None
     version: int
     created_at: datetime
+
+
+class WidgetConfigResponse(BaseModel):
+    # A separate, deliberately smaller shape than WidgetResponse, no
+    # tenant_id or created_at, a visitor's browser has no business
+    # knowing who owns a widget or when it was made.
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    type: WidgetType
+    title: str
+    description: str | None
+    form_fields: dict
+    button_text: str
+    display_options: dict | None
+    version: int
