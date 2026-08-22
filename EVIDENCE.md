@@ -1,41 +1,54 @@
 # Evidence
 
-One pasted proof per Definition-of-Done checkbox, added as each item is completed. Full suite run: `docker compose exec api pytest -v`, all output below is real, pasted as produced.
+One pasted proof per Definition-of-Done checkbox. Full suite run: `docker compose exec api pytest -v`, all output below is real, pasted as produced.
 
 ```
-collected 13 items
+collected 19 items
 
-tests/test_cors.py::test_preflight_allows_configured_origin_on_submissions PASSED                      [  7%]
-tests/test_cors.py::test_preflight_rejects_a_disallowed_origin PASSED                                  [ 15%]
-tests/test_email_side_effect.py::test_confirmation_email_failure_does_not_block_the_submission PASSED  [ 23%]
-tests/test_geo_fallback.py::test_provider_a_down_falls_back_to_provider_b PASSED                       [ 30%]
-tests/test_geo_fallback.py::test_both_providers_down_submission_still_stored_without_geo PASSED        [ 38%]
-tests/test_honeypot.py::test_honeypot_filled_submission_is_silently_accepted_without_validation PASSED [ 46%]
-tests/test_rate_limit.py::test_burst_of_submissions_triggers_429 PASSED                                [ 53%]
-tests/test_rate_limit.py::test_a_different_ip_still_succeeds_after_another_ips_burst PASSED            [ 61%]
-tests/test_submissions.py::test_valid_submission_is_accepted PASSED                                    [ 69%]
-tests/test_submissions.py::test_malformed_submission_is_rejected_with_4xx PASSED                       [ 76%]
-tests/test_submissions.py::test_oversized_submission_is_rejected_with_4xx PASSED                       [ 84%]
-tests/test_widgets.py::test_tenant_can_create_and_read_own_widget PASSED                               [ 92%]
-tests/test_widgets.py::test_tenant_cannot_read_or_edit_another_tenants_widget PASSED                   [100%]
+tests/test_config_delivery.py::test_widget_config_is_public_safe_and_small_with_short_cache PASSED                       [  5%]
+tests/test_cors.py::test_preflight_allows_configured_origin_on_submissions PASSED                                        [ 10%]
+tests/test_cors.py::test_preflight_rejects_a_disallowed_origin PASSED                                                    [ 15%]
+tests/test_dashboard.py::test_dashboard_submissions_are_scoped_to_the_caller_tenant PASSED                               [ 21%]
+tests/test_dashboard.py::test_dashboard_stats_are_scoped_to_the_caller_tenant PASSED                                     [ 26%]
+tests/test_delivery.py::test_widget_script_is_served_with_a_long_immutable_cache_header PASSED                           [ 31%]
+tests/test_email_side_effect.py::test_confirmation_email_failure_does_not_block_the_submission PASSED                    [ 36%]
+tests/test_embed_snippet.py::test_widget_response_includes_a_ready_made_embed_snippet PASSED                             [ 42%]
+tests/test_geo_fallback.py::test_provider_a_down_falls_back_to_provider_b PASSED                                         [ 47%]
+tests/test_geo_fallback.py::test_both_providers_down_submission_still_stored_without_geo PASSED                          [ 52%]
+tests/test_honeypot.py::test_honeypot_filled_submission_is_silently_accepted_without_validation PASSED                   [ 57%]
+tests/test_rate_limit.py::test_burst_of_submissions_triggers_429 PASSED                                                  [ 63%]
+tests/test_rate_limit.py::test_a_different_ip_still_succeeds_after_another_ips_burst PASSED                              [ 68%]
+tests/test_submissions.py::test_valid_submission_is_accepted PASSED                                                      [ 73%]
+tests/test_submissions.py::test_malformed_submission_is_rejected_with_4xx PASSED                                         [ 78%]
+tests/test_submissions.py::test_oversized_submission_is_rejected_with_4xx PASSED                                         [ 84%]
+tests/test_widget_end_to_end.py::test_widget_renders_and_submits_successfully PASSED                                     [ 89%]
+tests/test_widgets.py::test_tenant_can_create_and_read_own_widget PASSED                                                 [ 94%]
+tests/test_widgets.py::test_tenant_cannot_read_or_edit_another_tenants_widget PASSED                                     [100%]
 
-====================================== 13 passed, 16 warnings in 16.25s ======================================
+=============================================== 19 passed, 26 warnings in 16.59s ===============================================
 ```
 
 ## Widget management
 
 **Authenticated CRUD endpoints for widgets; requests without valid auth are rejected.**
-`tests/test_widgets.py::test_tenant_can_create_and_read_own_widget` — PASSED. Route dependency `get_current_tenant_id` (`api/app/middleware/auth_middleware.py`) returns 401 on a missing or invalid Bearer token.
+`tests/test_widgets.py::test_tenant_can_create_and_read_own_widget` — PASSED. `get_current_tenant_id` (`api/app/middleware/auth_middleware.py`) returns 401 on a missing or invalid Bearer token.
 
 **Multi-tenant isolation proven: tenant A cannot read or modify tenant B's widgets or submissions.**
-`tests/test_widgets.py::test_tenant_cannot_read_or_edit_another_tenants_widget` — PASSED. A widget created by one tenant returns 404 (not leaked as 403) when a second tenant tries to read or PATCH it.
+`tests/test_widgets.py::test_tenant_cannot_read_or_edit_another_tenants_widget` and `tests/test_dashboard.py::test_dashboard_submissions_are_scoped_to_the_caller_tenant` / `::test_dashboard_stats_are_scoped_to_the_caller_tenant` — all PASSED.
 
 **Embed snippet generated per widget.**
-Not yet implemented — Phase 3.
+`tests/test_embed_snippet.py::test_widget_response_includes_a_ready_made_embed_snippet` — PASSED. `WidgetResponse.embed_snippet` (`api/app/schemas/widget.py`) is a computed field built from `public_api_base_url` and the widget's own id.
 
 ## Widget delivery
 
-Not yet implemented — Phase 3 (cached config endpoint, versioned `widget.js`, cross-origin rendering on a second-origin test page).
+**Public config endpoint serves a small payload with correct HTTP cache headers.**
+`tests/test_config_delivery.py::test_widget_config_is_public_safe_and_small_with_short_cache` — PASSED. Asserts `max-age=60`, absence of `tenant_id`/`created_at`, and a payload under 2000 bytes.
+
+**Widget JavaScript is served as a versioned bundle.**
+`tests/test_delivery.py::test_widget_script_is_served_with_a_long_immutable_cache_header` — PASSED. `GET /widget.v1.js` returns `Cache-Control: public, max-age=31536000, immutable`.
+
+**The widget renders on a page served from a different origin than your API.**
+Verified manually in a real browser: `customer-site-test/index.html`, served from `http://localhost:5500` (a separate `customer-site` container), rendered the signup form live via `widget.v1.js` fetched from `http://localhost:8000`. Submitting it produced a real confirmation email in Mailpit addressed to the entered email, "Thanks for reaching out to Join our newsletter," proving the full round trip (render, fetch config, submit, store, side effect) worked cross origin. Also covered automatically by `tests/test_widget_end_to_end.py::test_widget_renders_and_submits_successfully` — PASSED, which chains the same calls widget.v1.js makes (fetch script, fetch config, submit, confirm via dashboard).
 
 ## Public submission API
 
@@ -46,7 +59,7 @@ Not yet implemented — Phase 3 (cached config endpoint, versioned `widget.js`, 
 `tests/test_submissions.py::test_malformed_submission_is_rejected_with_4xx` (422) and `::test_oversized_submission_is_rejected_with_4xx` (413) — both PASSED.
 
 **Valid submissions stored safely, linked to the right widget and tenant.**
-`tests/test_submissions.py::test_valid_submission_is_accepted` — PASSED. Confirmed manually end to end via a real HTTP call outside the test suite:
+`tests/test_submissions.py::test_valid_submission_is_accepted` — PASSED. Confirmed manually end to end:
 
 ```
 PS> Invoke-RestMethod -Uri http://localhost:8000/submissions -Method Post -ContentType "application/json" -Body (@{widget_id=$widgetId; form_data=@{email="ada@example.com"}} | ConvertTo-Json)
@@ -84,7 +97,7 @@ PS> docker compose exec postgres psql -U postgres -d widget_platform -c "SELECT 
 ## Tests and documentation
 
 **Automated tests cover: CORS preflight, invalid payload, oversized payload, rate limiting, spam control, provider fallback, and successful widget rendering.**
-All covered above except successful widget rendering, which needs the widget.js delivery route and the second-origin test page from Phase 3.
+All seven covered above, all PASSED in the run at the top of this file.
 
 **README with architecture diagram, setup instructions, API documentation; the five submission-pack files present.**
-`README.md` has the layered architecture diagram, the two-app CORS split diagram, the submission request flow, setup/run steps, and an implemented-so-far API table. All five submission-pack files (`README.md`, `capstone.yaml`, `EVIDENCE.md`, `BUILDLOG.md`, `.env.example`) exist in the repo root.
+`README.md` has the layered architecture diagram, the two-app CORS split diagram, the embed flow diagram, the submission request flow, setup/run steps (including the customer site container), a manual walkthrough, a full API table, and an honest limitations section. All five submission-pack files (`README.md`, `capstone.yaml`, `EVIDENCE.md`, `BUILDLOG.md`, `.env.example`) exist in the repo root.

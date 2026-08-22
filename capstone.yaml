@@ -12,4 +12,8 @@ endpoints:
   - GET /widgets/{id}
   - PATCH /widgets/{id}
   - DELETE /widgets/{id}
+  - GET /dashboard/submissions
+  - GET /dashboard/stats
+  - GET /widget.v1.js
+  - GET /widgets/{id}/config
   - POST /submissions
