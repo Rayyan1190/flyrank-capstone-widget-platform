@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
+from app.config import settings
 from app.models.widget import WidgetType
 
 
@@ -39,6 +40,14 @@ class WidgetResponse(BaseModel):
     display_options: dict | None
     version: int
     created_at: datetime
+
+    # A computed field, not a stored column, this is the one line a
+    # customer actually pastes, the owner should never have to
+    # hand build it from the raw id themselves.
+    @computed_field
+    @property
+    def embed_snippet(self) -> str:
+        return f'<script src="{settings.public_api_base_url}/widget.v1.js?id={self.id}"></script>'
 
 
 class WidgetConfigResponse(BaseModel):
