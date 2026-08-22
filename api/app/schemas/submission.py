@@ -1,6 +1,9 @@
 import uuid
+from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from app.models.submission import SubmissionStatus
 
 
 class SignupFormData(BaseModel):
@@ -24,3 +27,18 @@ class SubmissionRequest(BaseModel):
     # bot that blindly fills every input ends up filling this one too.
     # Kept outside form_data on purpose, it is not real submission data.
     honeypot: str = Field(default="", max_length=255)
+
+
+class SubmissionResponse(BaseModel):
+    # Owner facing, no tenant_id, the caller already knows it is their
+    # own dashboard, repeating it back adds nothing.
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    widget_id: uuid.UUID
+    form_data: dict
+    ip_address: str
+    geo_country: str | None
+    geo_city: str | None
+    status: SubmissionStatus
+    created_at: datetime

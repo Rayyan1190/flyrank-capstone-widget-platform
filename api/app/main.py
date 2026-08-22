@@ -6,12 +6,19 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.config import settings
 from app.core.rate_limiter import limiter
-from app.routers import auth_router, widgets_router, submissions_router, delivery_router
+from app.routers import (
+    auth_router,
+    widgets_router,
+    submissions_router,
+    delivery_router,
+    dashboard_router,
+)
 
 app = FastAPI(title="Embeddable Widget & Lead Capture Platform")
 
 app.include_router(auth_router.router)
 app.include_router(widgets_router.router)
+app.include_router(dashboard_router.router)
 
 
 # A plain health route with no dependencies, so Docker and the
