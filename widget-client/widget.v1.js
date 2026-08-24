@@ -30,6 +30,11 @@
     container.className = "flyrank-widget";
 
     var form = document.createElement("form");
+    // Generated once per logical attempt, stored on the form itself
+    // rather than a closure variable, a failed attempt that gets
+    // retried reuses this same key, a fresh submission after a
+    // success gets a new one below.
+    form.dataset.idempotencyKey = generateIdempotencyKey();
 
     if (config.title) {
       var title = document.createElement("h3");
@@ -81,6 +86,19 @@
     scriptTag.insertAdjacentElement("afterend", container);
   }
 
+  function generateIdempotencyKey() {
+    if (window.crypto && window.crypto.randomUUID) {
+      return window.crypto.randomUUID();
+    }
+    // Fallback for older browsers without crypto.randomUUID, still
+    // random enough for this purpose, this is not a security token.
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+      var r = (Math.random() * 16) | 0;
+      var v = c === "x" ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
   function makeField(name, type, placeholder) {
     var input = document.createElement("input");
     input.type = type;
@@ -110,6 +128,7 @@
         widget_id: config.id,
         form_data: formData,
         honeypot: honeypotValue,
+        idempotency_key: form.dataset.idempotencyKey,
       }),
     })
       .then(function (response) {
@@ -118,8 +137,14 @@
         }
         statusMessage.textContent = "Thank you, your submission was received.";
         form.reset();
+        // A real success, so the next submit is a genuinely new
+        // action and deserves a fresh key, not a retry of this one.
+        form.dataset.idempotencyKey = generateIdempotencyKey();
       })
       .catch(function () {
+        // Left as is on purpose, if the visitor retries after a
+        // failure, the same key means the server treats it as the
+        // same attempt instead of creating a second row.
         statusMessage.textContent = "Something went wrong, please try again.";
       });
   }

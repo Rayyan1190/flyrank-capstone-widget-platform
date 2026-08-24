@@ -27,6 +27,9 @@ class SubmissionRequest(BaseModel):
     # bot that blindly fills every input ends up filling this one too.
     # Kept outside form_data on purpose, it is not real submission data.
     honeypot: str = Field(default="", max_length=255)
+    # Optional, client generated. Sending the same key on a retried
+    # request returns the original result instead of creating a duplicate.
+    idempotency_key: str | None = Field(default=None, max_length=255)
 
 
 class SubmissionResponse(BaseModel):

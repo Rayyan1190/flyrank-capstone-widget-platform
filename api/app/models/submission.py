@@ -2,7 +2,7 @@ import uuid
 import enum
 from datetime import datetime
 
-from sqlalchemy import String, ForeignKey, Index, func
+from sqlalchemy import String, ForeignKey, Index, func, text
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -47,6 +47,11 @@ class Submission(Base):
         nullable=False, default=SubmissionStatus.VALID
     )
 
+    # Client generated, optional. When present and reused on a retry,
+    # the same row is returned instead of a duplicate being created,
+    # this is what makes a retried submission happen once.
+    idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), nullable=False
     )
@@ -55,4 +60,13 @@ class Submission(Base):
         # Backs the dashboard's per-widget-over-time queries, which
         # always filter on this exact pair of columns.
         Index("ix_submissions_widget_id_created_at", "widget_id", "created_at"),
+        # Partial, only enforced when a key was actually sent, most
+        # historical rows before this feature existed have none.
+        Index(
+            "uq_submissions_widget_id_idempotency_key",
+            "widget_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )

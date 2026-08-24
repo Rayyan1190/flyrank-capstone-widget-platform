@@ -1,6 +1,6 @@
-# Evaluator manifest. seed stays empty until Phase 4 adds a seed script.
+# Evaluator manifest.
 run: docker compose up -d --build && docker compose exec api alembic upgrade head
-seed: ""
+seed: docker compose exec api python -m app.seed
 test: docker compose exec api pytest -v
 base_url: http://localhost:8000
 endpoints:

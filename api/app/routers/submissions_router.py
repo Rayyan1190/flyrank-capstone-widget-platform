@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,11 @@ MAX_BODY_BYTES = 10_000
 
 @router.post("", status_code=status.HTTP_200_OK)
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
-async def submit(request: Request, session: AsyncSession = Depends(get_db)):
+async def submit(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_db),
+):
     raw_body = await request.body()
 
     # Checked on raw bytes first, on purpose, so an oversized payload
@@ -46,7 +50,12 @@ async def submit(request: Request, session: AsyncSession = Depends(get_db)):
 
     try:
         await submission_service.create_submission(
-            session, payload.widget_id, payload.form_data, ip_address
+            session,
+            payload.widget_id,
+            payload.form_data,
+            ip_address,
+            background_tasks,
+            idempotency_key=payload.idempotency_key,
         )
     except WidgetNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Widget not found")

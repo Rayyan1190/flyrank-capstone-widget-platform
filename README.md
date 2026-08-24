@@ -1,6 +1,6 @@
 # Embeddable Widget & Lead Capture Platform
 
-A backend platform that lets a customer create an embeddable widget (signup form or CTA popover), hand out a single `<script>` tag, and safely accept submissions from any website on the public internet — validated, rate limited, spam filtered, geo enriched, and shown in an owner dashboard.
+A backend platform that lets a customer create an embeddable widget (signup form or CTA popover), hand out a single `<script>` tag, and safely accept submissions from any website on the public internet, validated, rate limited, spam filtered, geo enriched, and shown in an owner dashboard.
 
 Built as the FlyRank Internship Backend Track capstone.
 
@@ -43,10 +43,11 @@ POST /submissions
   -> raw body size check                            -> 413 if oversized
   -> Pydantic structural validation                 -> 422 if malformed
   -> honeypot check (before real field validation)  -> silently accepted, never stored, if filled
+  -> idempotency check (widget_id + idempotency_key) -> a repeated key returns the original row, nothing re-runs
   -> per widget type field validation                -> 422 if the real fields don't match
   -> geo enrichment: provider A, on failure provider B, on failure None
-  -> submission saved, tenant isolated
-  -> confirmation email (Mailpit), failure only logged, never blocks the response
+  -> submission saved, tenant isolated, unique constraint backstops the idempotency check under a race
+  -> confirmation email scheduled as a background task (off the request path), retried up to 3 times, failure only logged
   -> 200
 ```
 
@@ -59,9 +60,10 @@ git clone <this-repo-url>
 cd flyrank-capstone-widget-platform
 docker compose up -d --build
 docker compose exec api alembic upgrade head
+docker compose exec api python -m app.seed
 ```
 
-This starts five containers: `api` (port 8000), `postgres`, `redis`, `mailpit` (inbox UI on port 8025), and `customer-site` (port 5500) — a plain HTML page standing in for a real customer's website, on a genuinely different origin than the api.
+This starts five containers: `api` (port 8000), `postgres`, `redis`, `mailpit` (inbox UI on port 8025), and `customer-site` (port 5500), a plain HTML page standing in for a real customer's website, on a genuinely different origin than the api. The seed step creates a demo tenant (`demo@flyrank.dev` / `demo-password-123`), two widgets, and five sample submissions, and prints both widgets' embed snippets. Safe to re-run, it skips itself if the demo tenant already exists.
 
 Verify it's up:
 
@@ -85,9 +87,9 @@ $widget = Invoke-RestMethod -Uri http://localhost:8000/widgets -Method Post -Hea
 $widget.embed_snippet
 ```
 
-The response includes a ready made `embed_snippet` field, the exact line to paste, no manual id assembly needed. Paste it into `customer-site-test/index.html` in place of the existing `<script>` tag, then open [http://localhost:5500](http://localhost:5500) — the widget renders live on a page it was never built for. Submitting it lands a row in Postgres and a confirmation email in Mailpit's inbox at [http://localhost:8025](http://localhost:8025).
+The response includes a ready made `embed_snippet` field, the exact line to paste, no manual id assembly needed. Paste it into `customer-site-test/index.html` in place of the existing `<script>` tag, then open [http://localhost:5500](http://localhost:5500). The widget renders live on a page it was never built for. Submitting it lands a row in Postgres and a confirmation email in Mailpit's inbox at [http://localhost:8025](http://localhost:8025).
 
-No seed script exists yet (planned for Phase 4), so this manual signup/widget creation is currently the only way to get demo data.
+A full rehearsed demo script (including a live failure) lives in [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
 
 ## API
 
@@ -111,15 +113,30 @@ Public API, no auth, CORS enabled:
 |---|---|---|
 | GET | `/widget.v1.js` | The embeddable script, cached for a year, immutable |
 | GET | `/widgets/:id/config` | Public safe fields only, cached 60 seconds |
-| POST | `/submissions` | `widget_id`, `form_data`, optional `honeypot`, rate limited per IP |
+| POST | `/submissions` | `widget_id`, `form_data`, optional `honeypot`, optional `idempotency_key`, rate limited per IP |
+
+## Shared program requirements
+
+The internship's cross program checklist, and where each one lives here:
+
+| # | Requirement | Where |
+|---|---|---|
+| 1 | Layered architecture | `routers -> services -> repositories -> models`, see Architecture above |
+| 2 | Validation at the boundary | Pydantic schemas per widget type, raw body size cap, 4xx never 500 |
+| 3 | Background job, off the request path, retries + failure alert | Confirmation email via `BackgroundTasks`, 3 attempts with backoff, a loud log line on final failure |
+| 4 | Real persistence, migrations, indexes, isolated tenants | Alembic migrations, indexes documented in `DESIGN.md`, `tenant_id` filtered in every query |
+| 5 | Idempotency where it matters | `idempotency_key` on `/submissions`, unique constraint as a race safe backstop |
+| 6 | Secrets clean | Everything through `.env`, passwords bcrypt hashed, nothing secret ever logged |
+| 7 | Cost tracked, if AI used | Not applicable, this app makes no AI/LLM calls at runtime |
+| 8 | Tests that matter | 21 automated tests, the scary cases covered deterministically |
 
 ## Limitations
 
-Honest, as of the end of Phase 3:
+Honest, as of the end of Phase 4's build (demo not yet rehearsed):
 
-- No seed script yet, every demo tenant and widget is created by hand through the API, this is Phase 4.
 - Widget types are fixed at two (`signup`, `cta_popover`) with fixed field sets by design, not a form builder, per the manual's own guidance to prove the pattern rather than build a form builder startup.
 - Geo enrichment will show no geo data when called from a local or Docker internal IP, since neither free provider can geolocate a private address, this is correct fallback behavior, not a bug.
 - Rate limiting and CORS apply only to the public sub app (`/widget.v1.js`, `/widgets/:id/config`, `/submissions`), the owner API has neither, since it is never meant to be called from an arbitrary browser origin.
 - The widget UI is intentionally minimal (unstyled inputs and a button), the manual is explicit that the grade lives in the backend, not the CSS.
 - The end to end widget test (`test_widget_renders_and_submits_successfully`) chains the same API calls widget.v1.js makes rather than driving a real browser, no headless browser tooling is part of this build, kept out deliberately to avoid a large, mostly unrelated dependency for a backend focused capstone.
+- No stretch goals attempted (§9 of the manual): production bundle minification, real time dashboard, targeting rules, GDPR flow, and bot defense are all out of scope for this build.

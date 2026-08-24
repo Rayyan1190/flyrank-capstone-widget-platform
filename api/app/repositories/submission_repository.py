@@ -16,6 +16,10 @@ async def create(
     ip_address: str,
     geo_country: str | None,
     geo_city: str | None,
+    # Defaults to valid so every existing caller (the real submission
+    # flow) is unaffected, only the seed script ever passes spam explicitly.
+    status: SubmissionStatus = SubmissionStatus.VALID,
+    idempotency_key: str | None = None,
 ) -> Submission:
     submission = Submission(
         widget_id=widget_id,
@@ -24,12 +28,26 @@ async def create(
         ip_address=ip_address,
         geo_country=geo_country,
         geo_city=geo_city,
+        status=status,
+        idempotency_key=idempotency_key,
     )
     session.add(submission)
     # Flush, not commit, the caller owns the transaction boundary, the
     # same pattern every other repository in this codebase follows.
     await session.flush()
     return submission
+
+
+async def get_by_widget_and_idempotency_key(
+    session: AsyncSession, widget_id: uuid.UUID, idempotency_key: str
+) -> Submission | None:
+    result = await session.execute(
+        select(Submission).where(
+            Submission.widget_id == widget_id,
+            Submission.idempotency_key == idempotency_key,
+        )
+    )
+    return result.scalar_one_or_none()
 
 
 async def list_by_tenant(

@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from httpx import AsyncClient, ASGITransport
 
@@ -10,7 +12,13 @@ async def client():
     # ASGITransport calls the app directly in process, no real network
     # socket, so tests run fast and never depend on the server already
     # being up separately.
-    transport = ASGITransport(app=app)
+    #
+    # A unique simulated client per test, on purpose, the rate limiter
+    # is keyed on this value in the same Redis instance every test
+    # shares, a fixed address here would let one test's requests
+    # count against another's limit. test_rate_limit.py builds its
+    # own clients with deliberately shared IPs to test that behavior specifically.
+    transport = ASGITransport(app=app, client=(str(uuid.uuid4()), 123))
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
 

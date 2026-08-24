@@ -1,4 +1,4 @@
-# Design Doc — Embeddable Widget & Lead Capture Platform
+# Design Doc: Embeddable Widget & Lead Capture Platform
 
 ## Problem
 
@@ -49,12 +49,14 @@ One tenant maps to exactly one login for this capstone's scope, so tenant and us
 | geo_country | string, nullable | |
 | geo_city | string, nullable | |
 | status | enum: valid, spam | |
+| idempotency_key | string, nullable | client generated, partial unique index scoped to widget_id |
 | created_at | timestamp | composite index with widget_id |
 
 ## Indexes
 
-- `widgets.tenant_id` — every owner query and every submission write filters by this column, it is the tenant isolation boundary.
-- `submissions (widget_id, created_at)` composite — backs the dashboard's per-widget-over-time queries, which always filter on this exact pair.
+- `widgets.tenant_id`: every owner query and every submission write filters by this column, it is the tenant isolation boundary.
+- `submissions (widget_id, created_at)` composite: backs the dashboard's per widget over time queries, which always filter on this exact pair.
+- `submissions (widget_id, idempotency_key)` unique, partial (only when the key is not null): this is what makes a retried request with the same key resolve to one row instead of two.
 
 ## Layered architecture
 
@@ -67,7 +69,7 @@ A router never queries the database directly. A repository never contains busine
 
 ## API contracts
 
-### Owner API — auth + widgets CRUD (authenticated, JWT Bearer)
+### Owner API: auth + widgets CRUD (authenticated, JWT Bearer)
 - `POST /auth/signup`
 - `POST /auth/login`
 - `POST /widgets`
@@ -102,13 +104,15 @@ Customer pastes <script src="widget.v1.js?id=abc123">
 ```
 POST /submissions
   -> rate limit check (Redis, per IP)         -> 429 if flooded
+  -> raw body size check                      -> 413 if oversized
   -> CORS / preflight handled
   -> honeypot check (raw, before schema validation) -> silently dropped if filled
+  -> idempotency check (widget_id + idempotency_key) -> same key seen before? return that row, nothing else runs again
   -> Pydantic schema validation against widget.form_fields -> 4xx if invalid
   -> geo_service.enrich(ip): provider A, on failure provider B, on failure None
-  -> submission_repository.save(...)
-  -> email_service.send_confirmation(...)     -> wrapped in try/except, never blocks the response
-  -> 201
+  -> submission_repository.save(...)          -> unique constraint on (widget_id, idempotency_key) as the race safe backstop
+  -> background_tasks.add_task(send confirmation, retried up to 3 times) -> scheduled after the response, never awaited by the visitor
+  -> 200
 ```
 
 ## Docker services
