@@ -16,6 +16,14 @@ def auth_headers(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
+async def test_missing_token_returns_401_not_403(client):
+    # A missing Authorization header means never authenticated at
+    # all, which is 401, not 403 (403 means authenticated but denied,
+    # a different situation this endpoint never actually hits).
+    response = await client.get("/widgets")
+    assert response.status_code == 401
+
+
 async def test_tenant_can_create_and_read_own_widget(client):
     email = f"owner-{uuid.uuid4()}@example.com"
     token = await signup_and_get_token(client, email)
